@@ -1,81 +1,89 @@
 # Як підключити свою модель
 
-Усі моделі оцінюються однією функцією `evaluate_model` з [harness.py](harness.py). Вона сама ділить дані на F1/F2, ховає відповідь від моделі й рахує MAE_log, WAPE, Bias, Skill на `all` і `clean`. Свої метрики рахувати не треба.
+Усі моделі оцінюються тим самим `run_harness`, що й у ноутбуці (розділ 2.4). Його код разом із фолдами, ознаками та моделями N1–M3 зібрано в [harness.py](harness.py). Функція сама ділить дані на F1/F2 і рахує MAE_log, Skill, Bias, MdAPE, WAPE на `all` і `clean`. Свої метрики рахувати не треба.
 
-**Головний ноутбук не редагуйте**, інакше будуть конфлікти в git. Працюйте у своєму файлі: `stat_models.ipynb` (Роман) або `ensemble.ipynb` (Христя). Під час інтеграції Ірина перенесе код у ноутбук.
+**Головний ноутбук не редагуйте**, інакше будуть конфлікти в git. Працюйте у своєму файлі: `stat_models.ipynb` (Роман) або `ensemble.ipynb` (Христя). Під час інтеграції Ірина перенесе ваші класи в ноутбук.
 
 ## Запуск
 
 ```bash
 git pull
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
+python3.12 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt jupyter
 ```
 
 ```python
 from harness import *
-panel = load_panel()          # 602 041 рядок, сама завантажиться з Hugging Face
+data = load_data()     # панель + ознаки, те саме, що `data` у ноутбуці
 ```
 
 ## Контракт
 
-Модель — це одна функція:
+Модель — це клас із двома методами, як `PanelAR1` чи `LightGBMDeltaModel` у ноутбуці:
 
 ```python
-def fit_predict(train: pl.DataFrame, test: pl.DataFrame) -> np.ndarray:
-    ...
-    return z_hat   # прогноз log1p(дохід наступного року), по одному на кожен рядок test, у тому ж порядку
-```
+class MyModel:
+    def fit(self, train: pl.DataFrame) -> "MyModel":
+        ...                      # вчимося тільки на train
+        return self
 
-- `train` — лише роки до тестового. F1: ціль 2022 → тест 2023. F2: ціль 2022–2023 → тест 2024.
-- У `test` немає `z_next`, `dz_next`, `y_next`, `form_next`: харнес їх прибирає.
-- Прогноз має бути без NaN. Якщо для рядка нема даних, підставте `z_t` (прогноз N1).
+    def predict(self, test: pl.DataFrame) -> np.ndarray:
+        ...                      # z_hat = log1p(дохід наступного року), по одному на рядок test, у тому ж порядку
+```
 
 ```python
-metrics, preds = evaluate_model("MA2", fit_predict, panel)
-summary_table(metrics)                       # середнє по F1/F2 і чи працює модель
+results, preds, fitted = run_harness({"N1": FACTORIES["N1"], "MY": hide_targets(MyModel)}, data)
+decision_table(results, "all")      # mean_MAE_log, Skill у F1/F2, works
+save_results("roman", results, preds)
 ```
 
-Модель «працює», якщо `Skill > 0` і в F1, і в F2, тобто вона точніша за N1 (Persistence).
-Для порівняння: N1 має середній MAE_log 0,966, LightGBM (M3) — 1,150.
+- `train`: F1 — ціль 2022, тест 2023; F2 — ціль 2022–2023, тест 2024.
+- `hide_targets` прибирає з `test` колонки `z_next`, `dz_next`, `y_next` і `form_next`. Якщо модель випадково звертається до відповіді, вона впаде з помилкою.
+- Прогноз має бути без NaN. Якщо для рядка немає даних, підставте `z_t` (прогноз N1).
+- Модель «працює», якщо `works = True`, тобто Skill > 0 і в F1, і в F2.
+- Для порівняння: N1 має mean MAE_log 0,966, M3 — 1,153.
 
-Корисні колонки рядка: `z_t` (log1p доходу року t), `z_lag` (року t−1, буває порожнім), `y_t`, `form`, `kved_section`, `obl`. Фінансові ознаки додає `add_model_features(df)`.
+Корисні колонки: `z_t` (log1p доходу року t), `z_lag` (року t−1, буває порожнім), `sector_growth`, `form`, `kved_section`, `obl`, `edrpou`, `t`. Повний список ознак є в `FEATURES`.
 
 ## Роман: статистичні моделі
 
-Історія на компанію коротка: у рядку є `z_lag` і `z_t`, ще одну точку (t−2) можна приєднати з `train` за `edrpou`. Тобто максимум 3 точки на компанію.
-
-MA(2) — це вже наша N3 (середнє `z_t` і `z_lag`), тож нове — це MA(3) і далі. Приклад MA(3):
+Історія на компанію коротка: у рядку є `z_lag` і `z_t`, ще одну точку (t−2) можна взяти з `train` за `edrpou`. Тобто максимум 3 точки на компанію. MA(2) уже є: це наша N3. Нове починається з MA(3):
 
 ```python
-def fit_predict_ma3(train, test):
-    last = train.filter(pl.col("target_year") == train["target_year"].max())
-    lag2 = last.select("edrpou", pl.col("z_lag").alias("z_lag2"))       # z року t−2
-    full = test.join(lag2, on="edrpou", how="left", maintain_order="left")  # порядок рядків test зберігається
-    return full.select(pl.mean_horizontal("z_t", "z_lag", "z_lag2").alias("p"))["p"].to_numpy()
+class MA3:
+    def fit(self, train):
+        last = train.filter(pl.col("t") == train["t"].max())
+        self.lag2_ = last.select("edrpou", pl.col("z_lag").alias("z_lag2"))   # z року t−2 для тесту
+        return self
+
+    def predict(self, test):
+        full = test.join(self.lag2_, on="edrpou", how="left", maintain_order="left")
+        return full.select(pl.mean_horizontal("z_t", "z_lag", "z_lag2").alias("p"))["p"].to_numpy()
 ```
 
-Важливо: у кожному `join` ставте `maintain_order="left"`, інакше polars може переставити рядки, і прогнози не збігатимуться з рядками.
+Перевірено: MA(3) має Skill −0,16 у F1 і −0,21 у F2.
 
-- SES: параметр `alpha` підбирайте **лише на train**, наприклад перебором на рядках train.
+- У кожному `join` ставте `maintain_order="left"`, інакше polars може переставити рядки.
+- SES: `alpha` підбирайте **лише на train**, наприклад перебором alpha на рядках train за MAE до `z_next`.
 - Holt: аналогічно, `alpha` і `beta` з train. На 2–3 точках тренд дуже шумний, і це теж результат.
 - ARIMA: на 3 точках не оцінюється. Достатньо 2–3 речень, чому так, у висновку.
 
 ## Христя: LightGBM із вагами і ансамбль
 
-```python
-m3_n1_metrics, m3_n1_preds = load_results(["N1", "M3"])   # готові прогнози для швидких експериментів
-```
+Готові прогнози N1–M3 для швидких експериментів: `results, preds = load_results("baselines")`. Колонки `N1`…`M3` у `preds` містять прогнози, `fold` позначає фолд.
 
-- Ваги 2022 року: `lgb.Dataset(..., weight=w)`. Для цього треба трохи розширити `LightGBMDeltaModel.fit` у своєму файлі (скопіювати клас). Варіанти: 1, 0,5, 0,25, 0. Вага 0 означає «без 2022».
-- **Вагу ансамблю не можна підбирати на тесті того самого фолду.** Підбирайте її всередині train. Для F2, наприклад, навчіть M3 на цілі 2022 і підберіть вагу на 2023. Для F1 це неможливо (там один рік train), тож можна чесно написати: «вагу підібрано на F1, звітуємо F2».
-- Фінальний варіант має пройти через `evaluate_model` як одна функція `fit_predict`, щоб цифри були порівнянні з рештою.
+- **Ваги 2022 року.** Успадкуйте `LightGBMDeltaModel` і передайте `weight=` в `lgb.Dataset` у `_dataset`. Вага рядка залежить від `t` (рядки з `t == 2021`, тобто ціль 2022). Варіанти: 1, 0,5, 0,25, 0. Вага 0 означає «без 2022». Для довідки: навчання лише на 2023 уже дає у F2 0,882 (розділ 4 ноутбука).
+- **Ансамбль.** Клас, який у `fit` навчає M3, а в `predict` повертає `w * z_t + (1 − w) * M3`.
+- **Вагу ансамблю `w` не можна підбирати на тесті того самого фолду**, бо це data leakage. Підбирайте її всередині train: M3 уже має внутрішню валідацію на 10% компаній (`valid_share`), на ній і можна підібрати `w`. Інший чесний варіант — підібрати `w` на F1 і звітувати тільки F2.
+- Фінальний варіант має пройти через `run_harness`, щоб цифри були порівнянні з рештою.
 
 ## Що здати
 
 | Хто | До | Що |
 |---|---|---|
-| Роман | 20:00 | `stat_models.ipynb` з функціями `fit_predict_*` + 2–3 речення висновку |
-| Христя | 21:00 | `ensemble.ipynb` з фінальною `fit_predict` ансамблю + обрані ваги й чому |
+| Роман | 20:00 | `stat_models.ipynb` з класами моделей + `decision_table` + 2–3 речення висновку |
+| Христя | 21:00 | `ensemble.ipynb` з фінальним класом ансамблю + обрані ваги й чому |
 
-Тест на 2025 рік (`HOLDOUT_FOLD`) запускає лише Ірина, один раз, після того як конфігурацію зафіксовано.
+Закомітьте свій ноутбук (`git add stat_models.ipynb` або `ensemble.ipynb`) і запуште. Файли з `out/` у git не потрапляють.
+
+Тест на 2025 рік запускає лише Ірина, один раз, після того як конфігурацію зафіксовано.
