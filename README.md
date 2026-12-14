@@ -1,5 +1,7 @@
 # Forecasting next-year revenue of Ukrainian companies
 
+**Authors:** Roman Pavlosiuk ([gllekkoff](https://github.com/gllekkoff)), Iryna Denysova ([Shnapa](https://github.com/Shnapa)) and Khrystyna Korets ([hkorets](https://github.com/hkorets)). Khrystyna's commits appear in the history as "Your Name".
+
 The project forecasts the net revenue (line 2000) of every Ukrainian company one year ahead from its annual financial statements. All work is in [ua_revenue_forecast.ipynb](ua_revenue_forecast.ipynb).
 
 ## Notebook
@@ -85,12 +87,6 @@ GroupKFold and a rolling window are used only as diagnostics in section 4. The d
 No classical model beats persistence: with 2-4 points per company SES converges to persistence and Holt extrapolates noise. Models trained with the 2022 shock as a full-weight target forecast declines in calm years; down-weighting 2022 to 0.5 or 0.25 does not help, dropping it does.
 
 The final model is the **E1 ensemble** of persistence and LightGBM trained without 2022, chosen by a rule fixed before 2025 was opened (accept E1 only if its Skill on 2025 is above 0): Skill 0 in F1, +0.026 in F2 and **+0.025 on the 2025 holdout**. The gain is small; E1 improves large errors (WAPE 0.329 against 0.340) but its median percentage error is slightly higher than persistence (0.282 against 0.268). Persistence remains the reference and the fallback.
-
-## Authors
-
-- Roman Pavlosiuk ([gllekkoff](https://github.com/gllekkoff))
-- Iryna Denysova ([Shnapa](https://github.com/Shnapa))
-- Khrystyna Korets ([hkorets](https://github.com/hkorets)); her commits appear in the history as "Your Name"
 
 ## License
 
