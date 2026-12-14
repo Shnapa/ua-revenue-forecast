@@ -1,6 +1,10 @@
 # Forecasting next-year revenue of Ukrainian companies
 
-**Authors:** Roman Pavlosiuk ([gllekkoff](https://github.com/gllekkoff)), Iryna Denysova ([Shnapa](https://github.com/Shnapa)) and Khrystyna Korets ([hkorets](https://github.com/hkorets)). Khrystyna's commits appear in the history as "Your Name".
+## Authors
+
+- Roman Pavlosiuk ([gllekkoff](https://github.com/gllekkoff))
+- Iryna Denysova ([Shnapa](https://github.com/Shnapa))
+- Khrystyna Korets ([hkorets](https://github.com/hkorets)); her commits appear in the history as "Your Name"
 
 The project forecasts the net revenue (line 2000) of every Ukrainian company one year ahead from its annual financial statements. All work is in [ua_revenue_forecast.ipynb](ua_revenue_forecast.ipynb).
 
