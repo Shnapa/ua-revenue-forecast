@@ -86,6 +86,12 @@ No classical model beats persistence: with 2-4 points per company SES converges 
 
 The final model is the **E1 ensemble** of persistence and LightGBM trained without 2022, chosen by a rule fixed before 2025 was opened (accept E1 only if its Skill on 2025 is above 0): Skill 0 in F1, +0.026 in F2 and **+0.025 on the 2025 holdout**. The gain is small; E1 improves large errors (WAPE 0.329 against 0.340) but its median percentage error is slightly higher than persistence (0.282 against 0.268). Persistence remains the reference and the fallback.
 
+## Authors
+
+- Roman Pavlosiuk ([gllekkoff](https://github.com/gllekkoff))
+- Iryna Denysova ([Shnapa](https://github.com/Shnapa))
+- Khrystyna Korets ([hkorets](https://github.com/hkorets)); her commits appear in the history as "Your Name"
+
 ## License
 
 The source data is published under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
