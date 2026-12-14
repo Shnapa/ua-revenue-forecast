@@ -9,10 +9,10 @@ The project forecasts the net revenue (line 2000) of every Ukrainian company one
 | 0. Goal and data | target, population, deflation, loading the panel |
 | 1. EDA and preprocessing | coverage, distributions, anomaly flags |
 | 2. Validation | expanding-window folds, metrics, features, harness, leakage checks |
-| 3. Baselines | N1-N3, M1-M3 through one harness, decision table, M3 deep dive, segments |
+| 3. Baselines | naive models N1-N3 and regressions and LightGBM M1-M3 through one harness, decision table, LightGBM (M3) deep dive, segments |
 | 4. Bridge to optimization | GroupKFold, rolling window, expm1 bias, next steps |
 | 5. Classical statistical models | moving average, SES, Holt, damped Holt, pooled ARIMA (S1-S5) |
-| 6. Time weights and ensemble | LightGBM with down-weighted 2022, ensemble N1 + LightGBM (E1) |
+| 6. Time weights and ensemble | LightGBM with down-weighted 2022, ensemble E1 of persistence (N1) and LightGBM |
 | 7. All models in one table | 15 models, decision table, actual vs forecast, totals by sector |
 | 8. Final 2025 holdout | pre-registered rule, all models refit on 2022-2024 and tested on 2025 |
 | 9. Conclusions | what works, what does not, what next |
@@ -65,7 +65,7 @@ GroupKFold and a rolling window are used only as diagnostics in section 4. The d
 
 ## Results
 
-`MAE_log` on all rows (lower is better). Skill is relative to N1.
+`MAE_log` on all rows (lower is better). Skill is relative to N1 persistence. Codes match the notebook: N are naive models, M regressions and LightGBM, S classical statistical models, E1 the ensemble.
 
 | Model | F1 | F2 | Mean | 2025 holdout |
 |---|---:|---:|---:|---:|
@@ -80,11 +80,11 @@ GroupKFold and a rolling window are used only as diagnostics in section 4. The d
 | S3 Holt | 1.513 | 1.194 | 1.353 | 1.167 |
 | S4 Holt damped | 1.052 | 0.905 | 0.979 | 0.851 |
 | S5 pooled ARIMA(1,1,0) | 1.449 | 1.157 | 1.303 | 0.983 |
-| **E1 ensemble N1 + LightGBM without 2022** | **1.026** | **0.882** | **0.954** | **0.830** |
+| **E1 ensemble: persistence + LightGBM without 2022** | **1.026** | **0.882** | **0.954** | **0.830** |
 
-No classical model beats persistence: with 2-4 points per company SES converges to N1 and Holt extrapolates noise. Models trained with the 2022 shock as a full-weight target forecast declines in calm years; down-weighting 2022 to 0.5 or 0.25 does not help, dropping it does.
+No classical model beats persistence: with 2-4 points per company SES converges to persistence and Holt extrapolates noise. Models trained with the 2022 shock as a full-weight target forecast declines in calm years; down-weighting 2022 to 0.5 or 0.25 does not help, dropping it does.
 
-The final model is **E1**, by a rule fixed before 2025 was opened (accept E1 only if its Skill on 2025 is above 0): Skill 0 in F1, +0.026 in F2 and **+0.025 on the 2025 holdout**. The gain is small; E1 improves large errors (WAPE 0.329 against 0.340) but its median percentage error is slightly higher than N1 (0.282 against 0.268). N1 remains the reference and the fallback.
+The final model is the **E1 ensemble** of persistence and LightGBM trained without 2022, chosen by a rule fixed before 2025 was opened (accept E1 only if its Skill on 2025 is above 0): Skill 0 in F1, +0.026 in F2 and **+0.025 on the 2025 holdout**. The gain is small; E1 improves large errors (WAPE 0.329 against 0.340) but its median percentage error is slightly higher than persistence (0.282 against 0.268). Persistence remains the reference and the fallback.
 
 ## License
 
